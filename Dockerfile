@@ -11,7 +11,7 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --production
 
-FROM alpine:3.24
+FROM alpine:3.25
 RUN apk add --no-cache nodejs npm chromium && \
     rm -rf /var/cache/apk/*
 COPY --from=build /app .
