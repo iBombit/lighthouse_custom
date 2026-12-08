@@ -38,7 +38,7 @@
   "devDependencies": {
     "@types/node": "^22.19.0",
     "lighthouse": "^13.6.0",
-    "puppeteer-core": "^25.16.0",
+    "puppeteer-core": "^26.0.0",
     "typescript": "^7.0.2",
     "winston": "^3.19.0"
   },
