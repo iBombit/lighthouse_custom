@@ -50,6 +50,8 @@ function flowResult() {
         id: 'js-hotspots', title: 'JavaScript hot spots', score: null, scoreDisplayMode: 'informative', details: {
           type: 'list', items: [{ type: 'list-section', title: 'Functions', value: { type: 'table', headings: [], items: [
             { functionName: 'renderGrid', url: APP, position: '120:5', selfInLongTasks: 180 },
+            { functionName: 'sortRows', url: APP, position: '1:2044', source: 'src/grid.ts:12', selfInLongTasks: 60,
+              subItems: { type: 'subitems', items: [{ note: 'called from openPage → renderGrid' }, { note: '40 ms in appendChild' }] } },
           ] } }],
         },
       },
@@ -96,6 +98,9 @@ test('issues are prioritized, ordered by impact and de-duplicated across steps',
   assert.equal(app.title, 'Reduce main-thread blocking by app.js (x.com)');
   assert.deepEqual(app.occurrences.map(o => [o.step, o.impact]), [['[N]_Home', '300 ms of TBT (71% of 420 ms)'], ['[T]_Open_grid', '80 ms of TBT (89% of 90 ms)']]);
   assert.ok(app.occurrences[0]!.evidence.includes('Hot function: renderGrid (line 120:5) — 180 ms self time in long tasks'));
+  assert.ok(app.occurrences[0]!.evidence.includes(
+    'Hot function: sortRows (src/grid.ts:12, in the script at 1:2044) — 60 ms self time in long tasks; called from openPage → renderGrid; 40 ms in appendChild'));
+  assert.ok(app.recommendation.includes('Start with the hot functions') && !app.recommendation.includes('--jsProfiling'), 'no advice to turn on what is on');
   const vendor = issues.find(i => i.key === `tbt-script:${VENDOR}`)!;
   assert.equal(vendor.owner, 'third-party');
   assert.ok(vendor.title.includes('third-party Vendor'));

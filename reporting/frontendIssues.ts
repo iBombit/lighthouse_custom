@@ -272,6 +272,7 @@ function tbtScriptFindings(lhr: LH.Result, occurrenceBase: Omit<IssueOccurrence,
     const stepTbt = lhr.audits['total-blocking-time']?.numericValue ?? 0;
     const tbtStatus = scoreStatus(lhr.audits['total-blocking-time']?.score ?? null);
     const hotspots = listSection(lhr.audits['js-hotspots']?.details, 'Functions');
+    const profiled = lhr.audits['js-hotspots']?.scoreDisplayMode === 'informative';
     const findings: Finding[] = [];
     for (const row of listSection(breakdown.details, 'TBT contribution by script')) {
         const url = String(row.url ?? '');
@@ -286,7 +287,10 @@ function tbtScriptFindings(lhr: LH.Result, occurrenceBase: Omit<IssueOccurrence,
         const functions = hotspots
             .filter(h => h.url === url && Number(h.selfInLongTasks ?? 0) >= 1)
             .slice(0, 3)
-            .map(h => `${h.functionName} (line ${h.position}) — ${Math.round(Number(h.selfInLongTasks))} ms self time in long tasks`);
+            .map(h => [
+                `${h.functionName} (${h.source ? `${h.source}, in the script at ` : 'line '}${h.position}) — ${Math.round(Number(h.selfInLongTasks))} ms self time in long tasks`,
+                ...((h.subItems as { items: Array<{ note: string }> } | undefined)?.items ?? []).map(item => item.note),
+            ].join('; '));
         findings.push({
             key: `tbt-script:${url}`,
             title: !isUrl ? `Reduce main-thread work not attributed to a script (${url})`
@@ -305,8 +309,9 @@ function tbtScriptFindings(lhr: LH.Result, occurrenceBase: Omit<IssueOccurrence,
                   '(Network → Block request URL) and re-running the test.'
                 : 'Split the long tasks in this script into chunks under 50 ms (yield with `await scheduler.yield()` or `setTimeout`), defer work ' +
                   'not needed for the first render, lazy-load code with dynamic `import()`, move heavy computation to a Web Worker and remove ' +
-                  'unused or legacy JavaScript. Open the step\'s trace in the DevTools Performance panel (Bottom-Up, group by URL) or run with ' +
-                  '`--jsProfiling=true` to see the slowest functions.',
+                  'unused or legacy JavaScript. ' + (profiled
+                    ? 'Start with the hot functions listed under "Evidence". For more detail, run with `--saveTraces=true` and open the step\'s trace in the DevTools Performance panel (Bottom-Up).'
+                    : 'Run with `--jsProfiling=true` to see the slowest functions, or with `--saveTraces=true` to open the step\'s trace in the DevTools Performance panel (Bottom-Up, group by URL).'),
             references: [
                 'https://web.dev/articles/optimize-long-tasks',
                 isThird ? 'https://web.dev/articles/optimizing-content-efficiency-loading-third-party-javascript' : 'https://developer.chrome.com/docs/devtools/performance/reference#bottom-up',

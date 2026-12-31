@@ -36,7 +36,7 @@ Files written to `./reports/`:
 Builds issues from the finished flow result (every navigation and timespan step) and merges repeats across steps:
 
 - **Web Vitals** — LCP, TBT, CLS, FCP, Speed Index, INP below target (score < 90), with the related failing audits.
-- **Main thread** — scripts with ≥ 50 ms of TBT (from `tbt-breakdown`, plus hot functions from `js-hotspots`), 1st vs 3rd party.
+- **Main thread** — scripts with ≥ 50 ms of TBT (from `tbt-breakdown`, plus hot functions from `js-hotspots`: original name and file, callers, browser calls), 1st vs 3rd party.
 - **Lighthouse insights & diagnostics** — failing performance audits with their estimated savings, top offending items and Lighthouse's guidance.
 - **Network & API** — first-party requests slower than 1 s (with their server / download split), API calls with ≥ 1 s server
   time (backend), failing API calls (4xx → frontend, 5xx / network error → backend), the same API call repeated in a step.

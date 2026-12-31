@@ -67,3 +67,10 @@ try { await p.getBrowserInstance(); print('resolved'); } catch (e) { print(e.mes
 `);
   assert.equal(r, 'Browser not initialized. Call setupBrowser first.');
 });
+
+test('a parameter with a single dash is ignored with a warning; Mocha options are not', () => {
+  const result = runIsolated<{ jsProfiling: boolean; warnings: string[] }>(`
+const warnings = []; console.warn = message => warnings.push(message);
+const p = await fw('settings/testParams.js'); print({ jsProfiling: p.jsProfiling, warnings });`, ['-jsProfiling=true', '-g', 'a=b', '--headless=true']);
+  assert.deepEqual(result, { jsProfiling: false, warnings: ['Ignored -jsProfiling=true: parameters start with two dashes, like --jsProfiling=true'] });
+});
