@@ -96,7 +96,7 @@ class LongestFirstPartyRequest extends NetworkRequests {
                 { key: 'reason', valueType: 'text', label: 'What happened' },
                 { key: 'action', valueType: 'text', label: 'Who can act' },
             ], explainParts(record, records, limits).map(({ phase, ms, reason, action }) => ({ phase, ms, reason, action }))),
-            `How the ${fmtDuration(duration)} add up${queued >= 50 ? ` (the page had it queued for ${fmtDuration(queued)} before that, not included)` : ''}`),
+            `How the ${fmtDuration(duration)} add up${queued >= 50 ? ` (it was queued for ${fmtDuration(queued)} more before that, not included)` : ''}`),
         ];
         if (longest.length > 1) {
             const chart = longestRequestsChart(longest.slice(0, CHART_ROWS), originMs, artifacts.GatherContext.gatherMode === 'navigation');

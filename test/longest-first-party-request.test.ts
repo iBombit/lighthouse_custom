@@ -118,7 +118,7 @@ test('Start counts from the start of the step, and time in the queue of the page
   assert.equal(row.networkRequestTime, 830);
   assert.equal(result.numericValue, 335);
   assert.equal(row.setupTime, 0);
-  assert.match(sections[1].title, /queued for 600 ms before that/);
+  assert.match(sections[1].title, /queued for 600 ms more before that/);
 });
 
 test('unfinished requests and event streams are named with their running time but cannot win', async () => {
@@ -213,6 +213,8 @@ test('text of the page is escaped in the chart, and a single request gets no cha
     { url: `${SITE}/a?q=<script>&x="1"`, start: 0, headers: 100, end: 110 }, { url: `${SITE}/b`, start: 0, headers: 90, end: 91 },
   ]);
   const svg = Buffer.from(String(two.sections[2].value.items[0].chart).split(',')[1], 'base64').toString();
+  // The same words as in the legend of the Network Waterfall; only parts that occur are listed.
+  assert.ok(svg.includes('>Waiting for the server</text>') && svg.includes('>Download</text>') && !svg.includes('Connecting'));
   assert.ok(!svg.includes('<script>') && !/NaN|undefined|Infinity/.test(svg));
   assert.equal((await audit([{ url: `${SITE}/b`, start: 0, headers: 90, end: 91 }])).sections.length, 2);
 });

@@ -247,9 +247,23 @@ function explainDownload(record: RequestRecord, records: RequestRecord[], limits
     };
 }
 
-const PHASE_NAME: Record<RequestPart, string> = {
-    stalled: 'Stalled', connect: 'Connection setup', server: 'Server (TTFB)', download: 'Download',
+/** What a part is called and how it is drawn: the time before the response isn't always the server's. */
+type PartLook = RequestPart | 'worker' | 'noResponse';
+/** The names and colors of the Network Waterfall, which is in the same report. */
+const LOOK: Record<PartLook, { name: string; style: string }> = {
+    stalled: { name: 'Queued in the browser', style: `fill="${PARTY_COLOR.other}"` },
+    connect: { name: 'Connecting', style: `fill="${PARTY_COLOR.third}"` },
+    // The outline makes the light blue stand out from the white background.
+    server: { name: 'Waiting for the server', style: `fill="${PARTY_COLOR.first}" fill-opacity="0.35" stroke="${PARTY_COLOR.first}"` },
+    worker: { name: 'Service worker', style: `fill="${TASK_GROUP_STYLE.scriptEvaluation.color}"` },
+    noResponse: { name: 'Waiting, no response', style: 'fill="#fff" stroke="#5f6368" stroke-dasharray="3,2"' },
+    download: { name: 'Download', style: `fill="${PARTY_COLOR.first}"` },
 };
+
+function lookOf(record: RequestRecord, part: RequestPart): PartLook {
+    if (part !== 'server') return part;
+    return !hasResponse(record) ? 'noResponse' : record.fetchedViaServiceWorker ? 'worker' : 'server';
+}
 
 /** Each part of the request with its reason and who can act; '–' where the part is too short to matter. */
 export function explainParts(record: RequestRecord, records: RequestRecord[], limits: NetworkLimits): PartExplanation[] {
@@ -263,8 +277,7 @@ export function explainParts(record: RequestRecord, records: RequestRecord[], li
             : part === 'connect' ? explainConnect(record)
             : part === 'server' ? explainServer(record, ms, limits)
             : explainDownload(record, records, limits);
-        const phase = part === 'server' && !hasResponse(record) ? 'Waiting, no response' : PHASE_NAME[part];
-        return { part, phase, ms, ...text };
+        return { part, phase: LOOK[lookOf(record, part)].name, ms, ...text };
     });
 }
 
@@ -301,13 +314,7 @@ function chartLabel(url: string): string {
 
 // ── Chart ──────────────────────────────────────────────────────────────
 
-const PART_COLOR: Record<RequestPart, string> = {
-    stalled: PARTY_COLOR.other,
-    connect: PARTY_COLOR.third,
-    server: PARTY_COLOR.first,
-    download: TASK_GROUP_STYLE.paintCompositeRender.color,
-};
-const WIDTH = 900, LABEL_X = 16, BAR_X = 300, BAR_W = 500, ROW_H = 34, TOP = 88;
+const WIDTH = 900, LABEL_X = 16, BAR_X = 300, BAR_W = 500, ROW_H = 34, TOP = 110;
 
 /** Timeline of the longest requests, split into parts, with the start of the step as zero. The first record is the longest one. */
 export function longestRequestsChart(longest: RequestRecord[], originMs: number, isNavigation: boolean): string {
@@ -322,23 +329,24 @@ export function longestRequestsChart(longest: RequestRecord[], originMs: number,
         chartHeader(LABEL_X, `The ${rows.length} longest first-party requests`, `Time from ${isNavigation ? 'navigation start' : 'the start of the step'} · the longest one in bold`),
         timeAxis(BAR_X, BAR_W, endMs, TOP - 6, bottom, TOP - 12),
     ];
-    let legendX = BAR_X + 60;
-    for (const part of PARTS) {
-        out.push(`<rect x="${legendX}" y="33" width="12" height="10" rx="2" fill="${PART_COLOR[part]}"/><text x="${legendX + 17}" y="42" class="muted">${PHASE_NAME[part]}</text>`);
-        legendX += 34 + PHASE_NAME[part].length * 6.4;
+    let legendX = LABEL_X;
+    const shown = new Set(rows.flatMap(record => PARTS.filter(p => requestParts(record)[p] > 0).map(p => lookOf(record, p))));
+    for (const look of (Object.keys(LOOK) as PartLook[]).filter(l => shown.has(l))) {
+        out.push(`<rect x="${f(legendX + 0.5)}" y="57.5" width="14" height="11" ${LOOK[look].style}/><text x="${f(legendX + 20)}" y="67" class="muted">${LOOK[look].name}</text>`);
+        legendX += 40 + LOOK[look].name.length * 6.4;
     }
     rows.forEach((record, i) => {
         const y = TOP + i * ROW_H;
         const parts = requestParts(record);
         const main = record === longest[0] ? ' main' : '';
         const tooltip = [record.url.slice(0, 300), `Start ${fmtDuration(record.networkRequestTime - originMs)} · duration ${fmtDuration(requestDuration(record))}`,
-            ...PARTS.filter(p => parts[p] > 0).map(p => `${PHASE_NAME[p]} ${fmtDuration(parts[p])}`)].join('\n');
+            ...PARTS.filter(p => parts[p] > 0).map(p => `${LOOK[lookOf(record, p)].name} ${fmtDuration(parts[p])}`)].join('\n');
         out.push(`<g class="bar"><title>${esc(tooltip)}</title><rect x="0" y="${y}" width="${WIDTH}" height="${ROW_H}" fill="#fff" fill-opacity="0"/>`,
             `<text x="${LABEL_X}" y="${y + 21}" class="lbl${main}">${esc(chartLabel(record.url))}</text>`);
         for (const span of partSpans(record)) {
             // A gap of one unit keeps neighbouring parts apart without relying on their colors.
             const w = Math.max((span.end - span.start) * px - 1, 0.5);
-            out.push(`<rect x="${f(BAR_X + (span.start - originMs) * px)}" y="${y + 9}" width="${f(w)}" height="16" fill="${PART_COLOR[span.part]}"/>`);
+            out.push(`<rect x="${f(BAR_X + (span.start - originMs) * px)}" y="${y + 9}" width="${f(w)}" height="16" ${LOOK[lookOf(record, span.part)].style}/>`);
         }
         out.push(`<text x="${f(BAR_X + (record.networkEndTime - originMs) * px + 6)}" y="${y + 21}" class="dur${main}">${fmtDuration(requestDuration(record))}</text></g>`);
     });
