@@ -40,8 +40,8 @@ updates:
       prefix: chore
 
   # Dev dependencies of the framework (TypeScript, Lighthouse, Puppeteer used by its tests): early warning
-  # when a new Lighthouse breaks the framework. The test project's own dependencies (Lighthouse version =
-  # image tag = release) stay manual.
+  # when a new Lighthouse breaks the framework. The test project's own dependencies stay manual, except for
+  # Lighthouse (= image tag = release) and Puppeteer, which lighthouse_release.yml updates.
   - package-ecosystem: npm
     directory: /
     target-branch: framework
