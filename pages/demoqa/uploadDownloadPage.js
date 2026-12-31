@@ -1,3 +1,4 @@
+import path from "path";
 import Page from "lh-pptr-framework/core/page.js";
 import UploadField from "lh-pptr-framework/core/elements/uploadField.js";
 import Element from "lh-pptr-framework/core/elements/element.js";
@@ -24,7 +25,7 @@ export default class UploadDownloadPage extends Page {
     */
     async uploadFileIntoInput(browser, testContext) {
         await browser.timespan(`${testContext?.test?.title}`, async () => {
-            await this.uploadFile.upload("/testdata/files/uploadTest.txt") // Windows requires full path
+            await this.uploadFile.upload(path.resolve("testdata/files/uploadTest.txt")) // Windows requires full path
             await this.uploadVerify.find()
             await browser.waitTillRendered()
         })

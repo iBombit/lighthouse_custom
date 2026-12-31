@@ -24,7 +24,7 @@ class Crawler {
         logger.debug(depth);
         if (depth > this.maxDepth) return false;
         if (!url) url = this.startURL;
-        await this.browser.coldNavigation(new URL(url).pathname, url);
+        await this.browser.navigation(new URL(url).pathname, url);
         await this.browser.waitTillRendered();
         this.visited.push(new URL(url).pathname);
         var links = await this.browser.page.$$eval('*[href]:not(link)', links => links.map(link => link.href));

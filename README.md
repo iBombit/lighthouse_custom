@@ -80,6 +80,10 @@ This parameter allows you to pass a custom JSON file to override the default Lig
 }
 ```
 
+#### Desktop and mobile runs
+
+`formFactor`, `screenEmulation` and `throttling` in the file replace the values of the `--browsertype` device profile. `customConfig.json` holds desktop values, so use it with `--browsertype=desktop` only. For `mobile`, `mobile3G`, `mobile4G` and `mobile4GSlow` use `customConfig.mobile.json`: it only sets the browser arguments, so the screen and network of the device profile apply.
+
 #### Browser Arguments
 
 The `browserArgs` section allows you to customize Puppeteer browser launch arguments. You can specify different arguments for headless and headful (headed) modes:
@@ -115,7 +119,7 @@ Common browser arguments include:
 3. In the repository directory, execute the following commands:
    ```bash
    npm install
-   npx mocha --timeout 10000 .\test\huge.test.steps.js --browsertype=desktop --headless=false --url="https://demoqa.com/" --configFile=customConfig.json
+   npx mocha --timeout 10000 ./test/huge.test.steps.js --browsertype=desktop --headless=false --url="https://demoqa.com/" --configFile=customConfig.json
    ```
 
 ---
@@ -131,7 +135,7 @@ Common browser arguments include:
 2. Verify that headless mode is enabled via the `--headless=true` flag.
 3. In the repository directory, run the following command:
    ```bash
-   docker run --rm -v "$PWD:$PWD" -w "$PWD" ibombit/lighthouse-puppeteer-chrome:13.6.0-alpine npx mocha --timeout 10000 .\test\huge.test.steps.js --browsertype=desktop --headless=true --url="https://demoqa.com/" --configFile=customConfig.json
+   docker run --rm -v "$PWD:$PWD" -w "$PWD" ibombit/lighthouse-puppeteer-chrome:13.6.0-alpine npx mocha --timeout 10000 ./test/huge.test.steps.js --browsertype=desktop --headless=true --url="https://demoqa.com/" --configFile=customConfig.json
    ```
 
 ### From Current User:
@@ -143,7 +147,7 @@ Common browser arguments include:
 2. Verify that headless mode is enabled via the `--headless=true` flag.
 3. In the repository directory, run the following command:
    ```bash
-   docker run --rm -v "$PWD:$PWD" -w "$PWD" --user "$(id -u):$(id -g)" ibombit/lighthouse-puppeteer-chrome:13.6.0-alpine npx mocha --timeout 10000 .\test\huge.test.steps.js --browsertype=desktop --headless=true --url="https://demoqa.com/" --configFile=customConfig.json
+   docker run --rm -v "$PWD:$PWD" -w "$PWD" --user "$(id -u):$(id -g)" ibombit/lighthouse-puppeteer-chrome:13.6.0-alpine npx mocha --timeout 10000 ./test/huge.test.steps.js --browsertype=desktop --headless=true --url="https://demoqa.com/" --configFile=customConfig.json
    ```
 
 ---
