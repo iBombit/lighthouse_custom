@@ -4,7 +4,7 @@
  */
 import type * as LH from 'lighthouse/types/lh.js';
 import { svgToDataUri } from './charts/svg.js';
-import { buildVitalsChart, formatVitalValue, type VitalRow } from './charts/vitalsChart.js';
+import { STATUS_TEXT, buildVitalsChart, formatVitalLimit, vitalValueText, type MissingVital, type VitalRow } from './charts/vitalsChart.js';
 import { METRIC_RULES, metricScoring, scoreStatus, type FrontendIssue, type IssuePriority } from './frontendIssues.js';
 
 import { CUSTOM_CATEGORY_ID } from '../settings/configLoader.js';
@@ -16,63 +16,139 @@ export const CHART_AUDITS = ['network-waterfall', 'web-vitals-overview', 'tbt-br
 
 type AuditResult = LH.Result['audits'][string];
 
-const STATUS_LABEL = { good: 'Good', average: 'Needs improvement', poor: 'Poor' } as const;
+type VitalStep = 'navigation' | 'timespan';
 
-/** Web Vitals of a step as a bullet chart + table (only metrics Lighthouse measured in this step). */
+interface VitalInfo {
+    meaning: string;
+    steps: VitalStep[];
+    /** Google's limits for real visits (https://web.dev/articles/vitals), where there are any. */
+    official?: { good: number; poor: number };
+    core?: boolean;
+}
+
+const VITAL_INFO: Record<string, VitalInfo> = {
+    'largest-contentful-paint': { meaning: 'Time until the main content is visible', steps: ['navigation'], official: { good: 2500, poor: 4000 }, core: true },
+    'total-blocking-time': { meaning: 'Time in which the page couldn\'t react to input', steps: ['navigation', 'timespan'] },
+    'cumulative-layout-shift': { meaning: 'How much visible content jumps around', steps: ['navigation', 'timespan'], official: { good: 0.1, poor: 0.25 }, core: true },
+    'first-contentful-paint': { meaning: 'Time until the first text or image is visible', steps: ['navigation'], official: { good: 1800, poor: 3000 } },
+    'speed-index': { meaning: 'How fast the visible part of the page fills up', steps: ['navigation'] },
+    'interaction-to-next-paint': { meaning: 'Time from a click or key press to its effect', steps: ['timespan'], official: { good: 200, poor: 500 }, core: true },
+};
+
+/** Why a metric that belongs to this kind of step has no value. */
+function missingReason(lhr: LH.Result, audit: AuditResult): string {
+    if (audit.errorMessage) return audit.errorMessage;
+    if (audit.id !== 'interaction-to-next-paint') return 'Lighthouse reported no value.';
+    return lhr.configSettings.throttlingMethod === 'simulate'
+        ? 'Lighthouse can\'t measure INP with simulated throttling.'
+        : 'Chrome recorded no click, tap or key press in this step. Scrolling and clicks made by JavaScript (element.click()) don\'t count.';
+}
+
+/** Lighthouse's metrics of a step against their limits, as a chart and a table with what the chart doesn't say. */
 export function buildWebVitalsAudit(lhr: LH.Result): AuditResult | undefined {
-    const rows: VitalRow[] = [];
+    const step = lhr.gatherMode as VitalStep;
+    const rows: Array<VitalRow & { id: string }> = [];
+    const missing: Array<MissingVital & { id: string }> = [];
+    const otherStep: string[] = [];
+    const notInRun: string[] = [];
     for (const rule of METRIC_RULES) {
+        const info = VITAL_INFO[rule.id];
         const audit = lhr.audits[rule.id];
+        const base = { id: rule.id, label: `${rule.name} (${rule.short})`, meaning: info?.meaning, core: info?.core };
         const scoring = audit && metricScoring(audit, rule);
-        if (!audit || audit.numericValue === undefined || !scoring) continue;
-        rows.push({
-            label: `${rule.name} (${rule.short})`,
-            value: audit.numericValue,
-            display: formatVitalValue(audit.numericValue, rule.unit),
-            good: scoring.p10,
-            poor: scoring.median,
-            unit: rule.unit,
-            status: scoreStatus(audit.score ?? null),
-        });
+        if (audit && scoring && audit.numericValue !== undefined && audit.score !== null) {
+            rows.push({ ...base, value: audit.numericValue, good: scoring.p10, poor: scoring.median, unit: rule.unit, status: scoreStatus(audit.score) });
+        } else if (info && !info.steps.includes(step)) {
+            otherStep.push(rule.short);
+        } else if (audit) {
+            missing.push({ ...base, reason: missingReason(lhr, audit) });
+        } else {
+            notInRun.push(rule.short);
+        }
     }
-    if (!rows.length) return undefined;
-    const poor = rows.filter(r => r.status === 'poor').length;
-    const average = rows.filter(r => r.status === 'average').length;
-    const chart = buildVitalsChart(
-        'Web Vitals at a glance',
-        `${lhr.gatherMode === 'navigation' ? 'Page load' : 'User interaction (timespan)'} · ${lhr.configSettings.formFactor} thresholds · ` +
-        `${rows.length - poor - average} good, ${average} need improvement, ${poor} poor`,
-        rows,
-    );
-    return {
+    if (!rows.length && !missing.length) return undefined;
+
+    const short = (id: string) => METRIC_RULES.find(r => r.id === id)!.short;
+    const names = (list: Array<{ id: string }>) => list.map(r => short(r.id)).join(', ');
+    const [poor, average, good] = (['poor', 'average', 'good'] as const).map(status => rows.filter(r => r.status === status));
+    const displayValue = [
+        poor.length ? `Poor: ${names(poor)}` : '',
+        average.length ? `Needs improvement: ${names(average)}` : '',
+        good.length ? (good.length > 1 && good.length === rows.length && !missing.length ? `All ${good.length} good` : `${good.length} good`) : '',
+        missing.length ? `Not measured: ${names(missing)}` : '',
+    ].filter(Boolean).join(' · ');
+
+    const device = lhr.configSettings.formFactor;
+    const official = (r: VitalRow & { id: string }) => VITAL_INFO[r.id]?.official;
+    const stricter = rows.some(r => r.good < (official(r)?.good ?? 0));
+    const audit = {
         id: 'web-vitals-overview',
         title: 'Web Vitals at a glance',
-        description: 'Each metric against Lighthouse\'s scoring thresholds for this form factor: green is good (score ≥ 90), orange needs ' +
-            'improvement, red is poor (score < 50). [Web Vitals](https://web.dev/articles/vitals).',
+        description: `Which of Lighthouse's metrics are good in this step and which need work: start with the poor ones. The limits are those of Lighthouse for ${device} tests` +
+            `${stricter ? ', which are stricter than Google\'s limits for real visits' : ''}. ` +
+            'LCP, CLS and INP are the [Core Web Vitals](https://web.dev/articles/vitals), the metrics Google uses to judge real visits.',
         score: null,
         scoreDisplayMode: 'informative',
-        displayValue: `${rows.length - poor - average} good · ${average} need improvement · ${poor} poor`,
+        displayValue,
+    };
+    // A page that failed to load: one reason for all metrics instead of a chart without values.
+    if (!rows.length && new Set(missing.map(m => m.reason)).size === 1) {
+        return { ...audit, explanation: missing[0].reason } as unknown as AuditResult;
+    }
+
+    const chart = buildVitalsChart(
+        'Web Vitals at a glance',
+        `${step === 'navigation' ? 'Page load' : 'User interaction'} · Lighthouse's limits for ${device}`,
+        rows,
+        {
+            missing,
+            notes: [
+                rows.length ? 'The dark mark shows where the value lies. Every zone has a scale of its own, from one limit to the next.' : '',
+                otherStep.length ? `Only measured in ${step === 'navigation' ? 'interaction steps' : 'page loads'}: ${otherStep.join(', ')}.` : '',
+                notInRun.length ? `Left out by the configuration of this run: ${notInRun.join(', ')}.` : '',
+            ].filter(Boolean),
+        },
+    );
+
+    const refs = lhr.categories.performance?.auditRefs ?? [];
+    const totalWeight = refs.reduce((sum, ref) => sum + ref.weight, 0);
+    // Lighthouse gives a performance score to page loads only.
+    const weights = step === 'navigation' && totalWeight > 0;
+    const googleLimits = (r: VitalRow & { id: string }) => {
+        const limits = official(r);
+        if (!limits) return 'None, a lab metric';
+        if (limits.good === r.good && limits.poor === r.poor) return 'Same as here';
+        return `Good up to ${formatVitalLimit(limits.good, r.unit)}, poor above ${formatVitalLimit(limits.poor, r.unit)}`;
+    };
+    return {
+        ...audit,
         details: {
             type: 'list',
             items: [
                 { type: 'list-section', value: { type: 'table', headings: [{ key: 'chart', valueType: 'thumbnail', label: '' }], items: [{ chart: svgToDataUri(chart) }] } },
-                {
+                ...(rows.length ? [{
                     type: 'list-section',
                     value: {
                         type: 'table',
                         headings: [
-                            { key: 'metric', valueType: 'text', label: 'Metric' },
+                            { key: 'metric', valueType: 'link', label: 'Metric (with guide)' },
                             { key: 'value', valueType: 'text', label: 'Value' },
                             { key: 'status', valueType: 'text', label: 'Status' },
-                            { key: 'good', valueType: 'text', label: 'Good ≤' },
-                            { key: 'poor', valueType: 'text', label: 'Poor >' },
+                            { key: 'score', valueType: 'text', label: 'Score (0-100)' },
+                            ...(weights ? [{ key: 'weight', valueType: 'text', label: 'Share of the performance score' }] : []),
+                            { key: 'official', valueType: 'text', label: 'Google\'s limits for real visits' },
                         ],
-                        items: rows.map(r => ({
-                            metric: r.label, value: r.display, status: STATUS_LABEL[r.status],
-                            good: formatVitalValue(r.good, r.unit), poor: formatVitalValue(r.poor, r.unit),
+                        // In the order of the chart.
+                        items: [...rows.filter(r => r.core), ...rows.filter(r => !r.core)].map(r => ({
+                            metric: { type: 'link', text: r.label, url: METRIC_RULES.find(rule => rule.id === r.id)!.reference },
+                            value: vitalValueText(r),
+                            status: STATUS_TEXT[r.status],
+                            score: String(Math.round(lhr.audits[r.id].score! * 100)),
+                            ...(weights ? { weight: `${Math.round((refs.find(ref => ref.id === r.id)?.weight ?? 0) / totalWeight * 100)}%` } : {}),
+                            official: googleLimits(r),
                         })),
                     },
-                },
+                }] : []),
             ],
         },
     } as unknown as AuditResult;
@@ -156,10 +232,19 @@ const DEEP_DIVE_CSS = `
   ${sel('.lh-thumbnail')} { width: 100%; height: auto; max-width: 100%; object-fit: contain; cursor: pointer; }
   ${sel('table:has(.lh-thumbnail) thead')} { display: none; }
   ${sel('.lh-details')} { overflow-x: auto; }
-  .lh-fw-chart { position: relative; }
-  .lh-fw-chart > svg { display: block; width: 100%; height: auto; }
-  .lh-fw-chart__open { position: absolute; top: 6px; right: 8px; font: 12px system-ui, 'Segoe UI', Roboto, sans-serif;
-    color: #1a73e8; background: rgba(255,255,255,.9); border: 1px solid #dadce0; border-radius: 4px; padding: 2px 8px; cursor: pointer; }
+  ${sel('table:has(.lh-thumbnail)')} { table-layout: fixed; width: 100%; }
+  .lh-fw-chart__bar { display: flex; justify-content: flex-end; margin-bottom: 6px; }
+  .lh-fw-chart__open { font: 12px system-ui, 'Segoe UI', Roboto, sans-serif; color: #1967d2; background: #fff;
+    border: 1px solid #dadce0; border-radius: 4px; padding: 3px 8px; cursor: pointer; }
+  /* A narrow window scrolls the chart instead of shrinking its text further. The script sets --chart-width. */
+  .lh-fw-chart__scroll { overflow-x: auto; }
+  .lh-fw-chart__scroll > svg { display: block; width: 100%; height: auto; margin: 0 auto;
+    min-width: min(760px, var(--chart-width)); max-width: max(1100px, var(--chart-width)); }
+  @media print {
+    .lh-fw-chart__bar { display: none; }
+    .lh-fw-chart__scroll { overflow: visible; }
+    .lh-fw-chart__scroll > svg { min-width: 0; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  }
   .lh-list-section__title { font-weight: 600; }
   #lh-fw-panel { position: fixed; right: 16px; bottom: 16px; z-index: 10000; max-width: 360px; padding: 10px 14px;
     background: #fff; color: #202124; border: 1px solid #dadce0; border-radius: 8px; box-shadow: 0 2px 12px rgba(0,0,0,.18);
@@ -185,14 +270,39 @@ const DEEP_DIVE_SCRIPT = `
       var t = audit && audit.querySelector('.lh-audit__title');
       return t ? t.textContent : 'Chart';
     }
-    function openFull(svgText, title) {
+    /* Charts contain names, titles and URLs of the tested page. The builders escape them. Should one forget to, only drawing
+       elements get out of this parser, whose document never runs scripts or loads anything. */
+    var ALLOWED = /^(svg|g|defs|style|title|desc|text|tspan|rect|line|path|circle|ellipse|polygon|polyline|pattern|clipPath|mask|marker|linearGradient|radialGradient|stop|use)$/;
+    var EXTERNAL = /url\\((?!\\s*["']?#)|@import|image-set|\\\\/i;
+    function parseChart(svgText) {
+      var svg = new DOMParser().parseFromString(svgText, 'text/html').querySelector('svg');
+      if (!svg) return null;
+      [svg].concat(Array.from(svg.querySelectorAll('*'))).forEach(function(el) {
+        if (el.namespaceURI !== 'http://www.w3.org/2000/svg' || !ALLOWED.test(el.localName) ||
+            (el.localName === 'style' && EXTERNAL.test(el.textContent))) { el.remove(); return; }
+        Array.from(el.attributes).forEach(function(attr) {
+          if (/^on/i.test(attr.name) || attr.localName === 'style' || EXTERNAL.test(attr.value) ||
+              (attr.localName === 'href' && attr.value.charAt(0) !== '#')) el.removeAttribute(attr.name);
+        });
+      });
+      var w = parseFloat(svg.getAttribute('width')), h = parseFloat(svg.getAttribute('height'));
+      if (w && h && !svg.getAttribute('viewBox')) svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+      svg.removeAttribute('width');
+      svg.removeAttribute('height');
+      svg.style.setProperty('--chart-width', (w || 900) + 'px');
+      return svg;
+    }
+    /* Built from nodes, never from markup: the new tab has the same rights as the report. */
+    function openFull(content, title) {
       var w = window.open('', '_blank');
       if (!w) return;
-      w.document.open();
-      w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + title.replace(/</g, '&lt;') + '</title>' +
-        '<style>body{margin:0;display:flex;justify-content:center;background:#fff}svg{max-width:100%;height:auto}</style></head>' +
-        '<body>' + svgText + '</body></html>');
-      w.document.close();
+      var doc = w.document;
+      doc.title = title;
+      var style = doc.createElement('style');
+      style.textContent = 'body{margin:0;background:#fff}svg,img{display:block;margin:0 auto;width:100%;height:auto;' +
+        'min-width:var(--chart-width);max-width:calc(1.6*var(--chart-width))}';
+      doc.head.appendChild(style);
+      doc.body.appendChild(doc.importNode(content, true));
     }
     /* The chart's own CSS would apply to the whole report once inlined: scope it to the chart. */
     function scopeStyles(svg, scope) {
@@ -209,25 +319,30 @@ const DEEP_DIVE_SCRIPT = `
       img.dataset.chartReady = '1';
       var src = img.getAttribute('src') || '';
       if (src.indexOf(PREFIX) !== 0) return;
-      var svgText;
-      try { svgText = decode(src); } catch (e) { return; }
+      var chart;
+      try { chart = parseChart(decode(src)); } catch (e) { return; }
+      if (!chart) return;
+      var svg = document.importNode(chart, true);
       var holder = document.createElement('div');
       holder.className = 'lh-fw-chart';
       holder.id = 'lh-fw-chart-' + (++counter);
-      holder.innerHTML = svgText;
-      var svg = holder.querySelector('svg');
-      if (!svg) return;
-      var w = svg.getAttribute('width'), h = svg.getAttribute('height');
-      if (w && h && !svg.getAttribute('viewBox')) svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
-      svg.removeAttribute('width');
-      svg.removeAttribute('height');
+      var bar = document.createElement('div');
+      bar.className = 'lh-fw-chart__bar';
+      var scroll = document.createElement('div');
+      scroll.className = 'lh-fw-chart__scroll';
+      scroll.appendChild(svg);
+      holder.appendChild(bar);
+      holder.appendChild(scroll);
       scopeStyles(svg, '#' + holder.id);
       /* Unique ids: every chart defines the same patterns, and a reference to one inside a collapsed audit doesn't paint. */
       svg.querySelectorAll('[id]').forEach(function(el) {
-        var oldRef = 'url(#' + el.id + ')';
-        el.id = el.id + '-' + counter;
-        ['fill', 'stroke'].forEach(function(attr) {
-          svg.querySelectorAll('[' + attr + '="' + oldRef + '"]').forEach(function(n) { n.setAttribute(attr, 'url(#' + el.id + ')'); });
+        var oldId = el.id;
+        el.id = oldId + '-' + counter;
+        svg.querySelectorAll('*').forEach(function(n) {
+          Array.from(n.attributes).forEach(function(attr) {
+            if (attr.value === 'url(#' + oldId + ')') attr.value = 'url(#' + el.id + ')';
+            else if (attr.localName === 'href' && attr.value === '#' + oldId) attr.value = '#' + el.id;
+          });
         });
       });
       var open = document.createElement('button');
@@ -238,9 +353,9 @@ const DEEP_DIVE_SCRIPT = `
       open.addEventListener('click', function(e) {
         e.preventDefault();
         e.stopPropagation();
-        openFull(svgText, auditTitle(img));
+        openFull(chart, auditTitle(img));
       });
-      holder.appendChild(open);
+      bar.appendChild(open);
       img.style.display = 'none';
       img.insertAdjacentElement('afterend', holder);
     }
@@ -252,7 +367,10 @@ const DEEP_DIVE_SCRIPT = `
       e.stopPropagation();
       var src = img.src || '';
       if (src.indexOf(PREFIX) !== 0) { window.open(src, '_blank'); return; }
-      openFull(decode(src), auditTitle(img));
+      var copy = document.createElement('img');
+      copy.src = src;
+      copy.style.setProperty('--chart-width', (img.naturalWidth || 900) + 'px');
+      openFull(copy, auditTitle(img));
     }, true);
     function scan() { document.querySelectorAll(CHARTS).forEach(inline); }
     new MutationObserver(scan).observe(document.documentElement, { childList: true, subtree: true });

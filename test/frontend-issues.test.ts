@@ -142,19 +142,19 @@ test('steps get the Web Vitals and issues audits at the top of Custom Metrics', 
   assert.equal(nav!.audits['frontend-issues'].displayValue, '6 issues: 3 P1 · 3 P2 · 0 P3');
   assert.equal(span!.audits['frontend-issues'].details.items.length, 1);
   assert.ok(nav!.audits['frontend-issues'].description.includes('frontend-issues.jira.csv'));
-  assert.deepEqual(span!.audits['web-vitals-overview'].details.items[1].value.items.map((r: { metric: string; status: string }) => [r.metric, r.status]),
+  assert.deepEqual(span!.audits['web-vitals-overview'].details.items[1].value.items.map((r: { metric: { text: string }; status: string }) => [r.metric.text, r.status]),
     [['Total Blocking Time (TBT)', 'Good']]);
   assert.equal(snap!.audits['frontend-issues'], undefined);
 });
 
 test('the Web Vitals audit uses each metric\'s scoring thresholds', () => {
   const audit = buildWebVitalsAudit((flowResult() as unknown as { steps: Array<{ lhr: never }> }).steps[0]!.lhr) as unknown as { details: any; displayValue: string };
-  assert.deepEqual(audit.details.items[1].value.items, [
-    { metric: 'Largest Contentful Paint (LCP)', value: '3.1 s', status: 'Poor', good: '1.2 s', poor: '2.4 s' },
-    { metric: 'Total Blocking Time (TBT)', value: '420 ms', status: 'Poor', good: '150 ms', poor: '350 ms' },
-    { metric: 'Cumulative Layout Shift (CLS)', value: '0.01', status: 'Good', good: '0.10', poor: '0.25' },
-    { metric: 'First Contentful Paint (FCP)', value: '800 ms', status: 'Good', good: '934 ms', poor: '1.6 s' },
+  assert.deepEqual(audit.details.items[1].value.items.map((r: any) => [r.metric.text, r.value, r.status, r.score]), [
+    ['Largest Contentful Paint (LCP)', '3.1 s', 'Poor', '32'],
+    ['Cumulative Layout Shift (CLS)', '0.01', 'Good', '100'],
+    ['Total Blocking Time (TBT)', '420 ms', 'Poor', '30'],
+    ['First Contentful Paint (FCP)', '800 ms', 'Good', '95'],
   ]);
-  assert.equal(audit.displayValue, '2 good · 0 need improvement · 2 poor');
+  assert.equal(audit.displayValue, 'Poor: LCP, TBT · 2 good');
   assert.ok(audit.details.items[0].value.items[0].chart.startsWith('data:image/svg+xml;base64,'));
 });

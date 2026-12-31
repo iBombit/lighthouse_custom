@@ -71,12 +71,12 @@ test('bar chart and Web Vitals chart', () => {
   assert.ok(balanced(bars) && bars.includes('renderGrid') && bars.includes('app.js:120:5') && bars.includes('180ms'));
 
   const vitals = buildVitalsChart('Web Vitals', 's', [
-    { label: 'Largest Contentful Paint (LCP)', value: 3100, display: '3.1 s', good: 1200, poor: 2400, unit: 'ms', status: 'poor' },
-    { label: 'Cumulative Layout Shift (CLS)', value: 0.02, display: '0.02', good: 0.1, poor: 0.25, unit: 'unitless', status: 'good' },
+    { label: 'Largest Contentful Paint (LCP)', value: 3100, good: 1200, poor: 2400, unit: 'ms', status: 'poor' },
+    { label: 'Cumulative Layout Shift (CLS)', value: 0.02, good: 0.1, poor: 0.25, unit: 'unitless', status: 'good' },
   ]);
   assert.ok(balanced(vitals));
-  assert.equal(count(vitals, 'fill="#ffe1de"'), 2, 'poor zone per metric');
-  assert.ok(vitals.includes('>Poor<') && vitals.includes('>Good<') && vitals.includes('>1.2 s<') && vitals.includes('>0.25<'));
+  assert.equal(count(vitals, 'fill="#ffe1de"'), 1, 'pale poor zone where the value is good');
+  assert.ok(vitals.includes('>3.1 s<') && vitals.includes('>0.02<') && vitals.includes('>Poor<') && vitals.includes('>Good<') && vitals.includes('>1.2 s<') && vitals.includes('>0.25<'));
 });
 
 test('charts are embedded as base64 SVG data URIs', () => {
