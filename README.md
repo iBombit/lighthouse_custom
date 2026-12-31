@@ -159,6 +159,7 @@ Common browser arguments include:
 | `test_ui.yml` | pull requests to `main`; manually (spec, start URL and device profile as inputs) | Builds the test image from the pull request's `Dockerfile` and runs the mocha suites in it. The specs come from the `TEST_PATH` repository variable or secret; without it, `test/huge.test.steps.js` runs. Reports are uploaded as the `test-reports` artifact and the issues for developers are shown in the run summary |
 | `docker_image.yml` | pull requests and pushes to `main` that change the `Dockerfile` or `package*.json`; manually | Builds and smoke-tests `ibombit/lighthouse-puppeteer-chrome:<lighthouse version>-alpine`. Only pushes to `main` publish it to Docker Hub (with provenance and SBOM), never over an existing tag, and then create the GitHub release `<package.json version>` |
 | `docker_image_manual.yml` | manually | Rebuilds the images of the `docker/<version>` directories matching the input, optionally pushing them (overwrites tags) |
+| `github_packages.yml` | after the two image workflows; manually (tags as input) | Copies the images just pushed to Docker Hub to GitHub Packages, unchanged (same digest). The current version also gets the tag `latest` there |
 | `codeql.yml` | pull requests, pushes to `main`, weekly | CodeQL security analysis of the code and of the workflows |
 | `dependabot_auto_merge.yml` | Dependabot's pull requests to `main` | Lets GitHub merge them once the required checks have passed; failing ones stay open |
 

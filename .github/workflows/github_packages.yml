@@ -1,0 +1,93 @@
+# Copies the images from Docker Hub to GitHub Packages (ghcr.io), where they show up next to the code and can be pulled
+# without Docker Hub's rate limits. Nothing is rebuilt: a copy has the same digest as the original.
+name: GitHub Packages
+
+on:
+  # After both image workflows: copies what they have just pushed to Docker Hub.
+  workflow_run:
+    workflows: [Docker image, Docker image (manual)]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tags:
+        description: Tags to copy, separated by spaces, e.g. 13.6.0-alpine 13.5.0-alpine (default - the current version)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-packages
+  cancel-in-progress: false
+
+jobs:
+  copy:
+    name: Copy the image
+    # Pull requests publish no image.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write # push to ghcr.io
+    env:
+      SOURCE: ibombit/lighthouse-puppeteer-chrome
+      TARGET: ghcr.io/ibombit/lighthouse-puppeteer-chrome
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Choose the tags
+        id: tags
+        env:
+          REQUESTED: ${{ inputs.tags }}
+          SINCE: ${{ github.event.workflow_run.run_started_at }}
+        run: |
+          set -euo pipefail
+          current="$(jq -r '.dependencies.lighthouse' package.json | sed 's/^[~^]//')-alpine"
+          if [ -n "$SINCE" ]; then
+            # Everything pushed since the image workflow started; nothing if it skipped publishing.
+            tags="$(curl -fsS --retry 3 "https://hub.docker.com/v2/repositories/$SOURCE/tags?page_size=100" |
+              jq -r --arg since "$SINCE" '[.results[] | select(.last_updated >= $since) | .name] | join(" ")')"
+          else
+            tags="${REQUESTED:-$current}"
+          fi
+          if ! [[ "$tags" =~ ^[A-Za-z0-9._\ -]*$ ]]; then
+            echo "::error::Tags may only contain letters, digits, '.', '_' and '-' (got '$tags')"
+            exit 1
+          fi
+          echo "Copying: ${tags:-nothing}"
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+          echo "current=$current" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        if: steps.tags.outputs.tags != ''
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GitHub Packages
+        if: steps.tags.outputs.tags != ''
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Copy
+        if: steps.tags.outputs.tags != ''
+        env:
+          TAGS: ${{ steps.tags.outputs.tags }}
+          CURRENT: ${{ steps.tags.outputs.current }}
+        run: |
+          set -euo pipefail
+          for tag in $TAGS; do
+            targets=(--tag "$TARGET:$tag")
+            if [ "$tag" = "$CURRENT" ]; then targets+=(--tag "$TARGET:latest"); fi
+            docker buildx imagetools create --prefer-index=false "${targets[@]}" "$SOURCE:$tag"
+            echo "- \`$TARGET:$tag\`" >> "$GITHUB_STEP_SUMMARY"
+          done
