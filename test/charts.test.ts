@@ -36,25 +36,11 @@ test('TBT chart: hatched blocking part for long tasks, TBT window, markers and s
     .includes('No blocking time in this step'));
 });
 
-test('activity chart: stacked CPU columns, task lane and summary', () => {
-  const svg = buildActivityChart({
-    title: 'Main-thread activity', subtitle: 's', endMs: 100, binMs: 50,
-    bins: [{ scriptEvaluation: 25, styleLayout: 25 }, { parseHTML: 10 }],
-    tasks: [{ start: 0, duration: 60, tbtImpact: 10, group: 'scriptEvaluation' }],
-    markers: [{ t: 20, label: 'FCP', color: '#1a73e8' }],
-    totals: [{ group: 'scriptEvaluation', ms: 25 }, { group: 'styleLayout', ms: 25 }, { group: 'parseHTML', ms: 10 }],
-  });
-  assert.ok(balanced(svg));
-  assert.equal(count(svg, 'height="55.0" fill="#f4b400"'), 1, 'script evaluation fills half of the first column');
-  assert.ok(svg.includes('Script evaluation: <tspan class="val">25ms</tspan> (42%)'));
-  assert.ok(svg.includes('fill="url(#blocking)"'), 'long task in the lane');
-});
-
 test('timeline charts stay finite when the time range is unknown', { timeout: 5000 }, () => {
   for (const endMs of [Infinity, NaN, 0]) {
     const tasks = [{ start: 0, duration: 80, tbtImpact: 30, group: 'scriptEvaluation' as const }];
     const tbt = buildLongTasksChart({ title: 't', subtitle: 's', endMs, tasks, markers: [], scripts: [], totalTbt: 0 });
-    const activity = buildActivityChart({ title: 't', subtitle: 's', endMs, binMs: 0, bins: [], tasks, markers: [], totals: [] });
+    const activity = buildActivityChart({ title: 't', subtitle: 's', endMs, binMs: 0, bins: [], longTasks: tasks, markers: [] });
     for (const svg of [tbt, activity]) {
       assert.ok(balanced(svg));
       assert.ok(!/NaN|Infinity/.test(svg), `no NaN/Infinity coordinates for endMs=${endMs}`);

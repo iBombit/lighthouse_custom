@@ -29,37 +29,68 @@ export interface AnalysisTask {
 export type UrlOf = (task: AnalysisTask) => string;
 
 /** Calls `cb` for every interval in which `task` or a descendant was running its own code (not a child's). */
-export function forEachSelfInterval(task: AnalysisTask, cb: (start: number, end: number, group: TaskGroupIds) => void): void {
+export function forEachSelfInterval(task: AnalysisTask, cb: (start: number, end: number, group: TaskGroupIds, task: AnalysisTask) => void): void {
     const children = [...task.children].sort((a, b) => a.startTime - b.startTime);
     let cursor = task.startTime;
     for (const child of children) {
         const childStart = Math.min(Math.max(child.startTime, task.startTime), task.endTime);
-        if (childStart > cursor) cb(cursor, childStart, task.group.id);
+        if (childStart > cursor) cb(cursor, childStart, task.group.id, task);
         cursor = Math.max(cursor, Math.min(child.endTime, task.endTime));
         forEachSelfInterval(child, cb);
     }
-    if (task.endTime > cursor) cb(cursor, task.endTime, task.group.id);
+    if (task.endTime > cursor) cb(cursor, task.endTime, task.group.id, task);
+}
+
+/** Splits the interval `[start, end]`, cut to `[0, endMs]`, among equal bins and calls `cb` with the overlap in each. */
+function forEachBinOverlap(start: number, end: number, endMs: number, binCount: number, cb: (bin: number, ms: number) => void): void {
+    const binMs = endMs / binCount;
+    const binOf = (t: number) => Math.min(Math.max(Math.floor(t / binMs), 0), binCount - 1);
+    const a = Math.max(0, start);
+    const b = Math.min(endMs, end);
+    if (!(b > a)) return;
+    // Bounded loop over bin indices: rounding at bin boundaries can't stall it.
+    for (let i = binOf(a); i <= binOf(b); i++) {
+        const overlap = Math.min(b, (i + 1) * binMs) - Math.max(a, i * binMs);
+        if (overlap > 0) cb(i, overlap);
+    }
 }
 
 /** Main-thread busy time per activity in `binCount` equal bins over `[0, endMs]`. */
 export function activityBins(topLevelTasks: AnalysisTask[], endMs: number, binCount: number): { binMs: number; bins: Array<Partial<Record<TaskGroupIds, number>>> } {
     const bins: Array<Partial<Record<TaskGroupIds, number>>> = Array.from({ length: binCount }, () => ({}));
     if (!Number.isFinite(endMs) || endMs <= 0 || binCount <= 0) return { binMs: 0, bins };
-    const binMs = endMs / binCount;
-    const binOf = (t: number) => Math.min(Math.max(Math.floor(t / binMs), 0), binCount - 1);
     for (const task of topLevelTasks) {
-        forEachSelfInterval(task, (start, end, group) => {
-            const a = Math.max(0, start);
-            const b = Math.min(endMs, end);
-            if (!(b > a)) return;
-            // Bounded loop over bin indices: rounding at bin boundaries can't stall it.
-            for (let i = binOf(a); i <= binOf(b); i++) {
-                const overlap = Math.min(b, (i + 1) * binMs) - Math.max(a, i * binMs);
-                if (overlap > 0) bins[i][group] = (bins[i][group] ?? 0) + overlap;
-            }
+        forEachSelfInterval(task, (start, end, group) =>
+            forEachBinOverlap(start, end, endMs, binCount, (i, ms) => { bins[i][group] = (bins[i][group] ?? 0) + ms; }));
+    }
+    return { binMs: endMs / binCount, bins };
+}
+
+/** Like {@link activityBins}, but per script: busy time (ms) in each bin, by the name `urlOf` gives. */
+export function scriptBins(topLevelTasks: AnalysisTask[], endMs: number, binCount: number, urlOf: UrlOf): Map<string, number[]> {
+    const byScript = new Map<string, number[]>();
+    if (!Number.isFinite(endMs) || endMs <= 0 || binCount <= 0) return byScript;
+    for (const top of topLevelTasks) {
+        forEachSelfInterval(top, (start, end, _group, task) => {
+            const url = urlOf(task);
+            forEachBinOverlap(start, end, endMs, binCount, (i, ms) => {
+                let bins = byScript.get(url);
+                if (!bins) byScript.set(url, bins = new Array<number>(binCount).fill(0));
+                bins[i] += ms;
+            });
         });
     }
-    return { binMs, bins };
+    return byScript;
+}
+
+/** Busy time before 0 and after `endMs`, i.e. what a chart over `[0, endMs]` can't show. */
+export function busyOutside(topLevelTasks: AnalysisTask[], endMs: number): { before: number; after: number } {
+    let before = 0, after = 0;
+    for (const task of topLevelTasks) {
+        before += Math.max(0, Math.min(task.endTime, 0) - task.startTime);
+        after += Math.max(0, task.endTime - Math.max(task.startTime, endMs));
+    }
+    return { before, after };
 }
 
 /** Self time per activity over the task and all its descendants. */
@@ -160,8 +191,20 @@ export function activityTotals(topLevelTasks: AnalysisTask[]): Array<{ group: Ta
     return sortedEntries(total).map(([group, ms]) => ({ group, total: ms, inLongTasks: inLong.get(group) ?? 0 }));
 }
 
+/** Name for code that the test itself ran in the page. */
+export const TEST_CODE = 'Test code (Puppeteer, Lighthouse)';
+
+/**
+ * Whether a name stands for the test's own code instead of a script of the page. Puppeteer names what it evaluates
+ * `pptr:evaluate;<path of the test file>`, so the raw name also carries a local path into the report.
+ */
+export function isTestCode(name: string): boolean {
+    return /^(pptr:|__puppeteer|_lighthouse)/.test(name) || (!/^[a-z][a-z0-9+.-]*:/i.test(name) && /puppeteer|lighthouse/i.test(name));
+}
+
 /** Short, readable name for a script URL (`file.js` + host), or the label itself for non-URLs. */
 export function shortScriptName(url: string): string {
+    if (/^pptr:/.test(url)) return TEST_CODE;
     try {
         const u = new URL(url);
         const file = u.pathname.split('/').filter(Boolean).pop() || u.pathname || '/';
