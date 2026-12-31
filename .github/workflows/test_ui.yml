@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       test_path:
-        description: Mocha spec(s) to run, e.g. test/demo.test.steps.js (default - the TEST_PATH variable or secret)
+        description: Mocha spec(s) to run, e.g. test/demo.test.steps.js (default - the TEST_PATH variable or secret, or else the huge suite)
         type: string
         required: false
       url:
@@ -53,13 +53,12 @@ jobs:
 
       - name: Run the tests
         env:
-          TEST_PATH: ${{ inputs.test_path || vars.TEST_PATH || secrets.TEST_PATH }}
+          # Dependabot's pull requests don't get the repository's secrets, so there has to be a default. Without a spec
+          # mocha would run all suites in one browser, which fails.
+          TEST_PATH: ${{ inputs.test_path || vars.TEST_PATH || secrets.TEST_PATH || 'test/huge.test.steps.js' }}
           START_URL: ${{ inputs.url || 'https://demoqa.com/' }}
           BROWSER_TYPE: ${{ inputs.browser_type || 'desktop' }}
         run: |
-          if [ -z "$TEST_PATH" ]; then
-            echo "::warning::TEST_PATH is not set (repository variable or secret), so mocha runs its default spec."
-          fi
           # customConfig.json holds desktop values, which would override the mobile device profiles.
           config=customConfig.json
           if [ "$BROWSER_TYPE" != "desktop" ]; then config=customConfig.mobile.json; fi
