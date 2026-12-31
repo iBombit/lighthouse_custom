@@ -1,4 +1,6 @@
 # Dependabot reads this file from the default branch (main) only; `target-branch` covers the framework branch.
+# Its pull requests are merged automatically once their checks have passed (dependabot_auto_merge.yml), so an update
+# has to be a week old: bad releases are usually found and pulled within days.
 version: 2
 updates:
   # Actions are pinned to commit SHAs: Dependabot keeps the SHAs and their version comments current.
@@ -6,6 +8,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       github-actions:
         patterns: ['*']
@@ -17,6 +21,8 @@ updates:
     target-branch: framework
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       github-actions:
         patterns: ['*']
@@ -28,6 +34,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: chore
 
@@ -39,6 +47,8 @@ updates:
     target-branch: framework
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     allow:
       - dependency-type: development
     ignore:
