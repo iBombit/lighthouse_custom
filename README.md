@@ -24,7 +24,7 @@
 | `includetimestamp`| Adds timestamp to report file names (default false). | `--includetimestamp=true`             |
 | `generatecsv`     | Generates CSV performance analysis report (default false). | `--generatecsv=true`              |
 | `saveTraces`      | Saves each step's trace to `reports/traces/` for the DevTools Performance panel (default false). | `--saveTraces=true` |
-| `jsProfiling`     | Records JavaScript samples for the "JavaScript hot spots" audit (default false; adds overhead, so compare metrics only between runs with the same setting). | `--jsProfiling=true` |
+| `jsProfiling`     | Names the slowest JavaScript functions in the "JavaScript hot spots" audit and in the issues for developers, with their original name and file if the page has source maps (default false; adds overhead, so compare metrics only between runs with the same setting). | `--jsProfiling=true` |
 
 ---
 
