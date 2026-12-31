@@ -12,7 +12,7 @@ import { CUSTOM_CATEGORY_ID } from '../settings/configLoader.js';
 /** Category that receives the deep-dive audits. */
 export const DEEP_DIVE_CATEGORY = CUSTOM_CATEGORY_ID;
 /** Audits whose SVG chart thumbnails are shown full width and open in a new tab when clicked. */
-export const CHART_AUDITS = ['network-waterfall', 'web-vitals-overview', 'tbt-breakdown', 'main-thread-timeline', 'js-hotspots'];
+export const CHART_AUDITS = ['network-waterfall', 'web-vitals-overview', 'tbt-breakdown', 'main-thread-timeline', 'js-hotspots', 'longest-first-party-request'];
 
 type AuditResult = LH.Result['audits'][string];
 
