@@ -1,6 +1,6 @@
 {
   "name": "lightprobe",
-  "version": "13.6.0",
+  "version": "13.9.1",
   "type": "module",
   "engines": {
     "node": ">=18.16"
@@ -15,10 +15,10 @@
     "es-main": "^1.4.0",
     "express": "^5.3.0",
     "lh-pptr-framework": "2.0.2",
-    "lighthouse": "^13.6.0",
+    "lighthouse": "^13.9.1",
     "logform": "^2.7.0",
     "mocha": "^12.0.3",
-    "puppeteer": "^25.16.0",
+    "puppeteer": "^26.3.0",
     "puppeteer-har": "^1.1.2",
     "request": "^2.88.2",
     "winston": "^3.19.0"

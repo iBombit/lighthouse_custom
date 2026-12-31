@@ -135,7 +135,7 @@ Common browser arguments include:
 2. Verify that headless mode is enabled via the `--headless=true` flag.
 3. In the repository directory, run the following command:
    ```bash
-   docker run --rm -v "$PWD:$PWD" -w "$PWD" ibombit/lighthouse-puppeteer-chrome:13.6.0-alpine npx mocha --timeout 10000 ./test/huge.test.steps.js --browsertype=desktop --headless=true --url="https://demoqa.com/" --configFile=customConfig.json
+   docker run --rm -v "$PWD:$PWD" -w "$PWD" ibombit/lighthouse-puppeteer-chrome:13.9.1-alpine npx mocha --timeout 10000 ./test/huge.test.steps.js --browsertype=desktop --headless=true --url="https://demoqa.com/" --configFile=customConfig.json
    ```
 
 ### From Current User:
@@ -147,7 +147,7 @@ Common browser arguments include:
 2. Verify that headless mode is enabled via the `--headless=true` flag.
 3. In the repository directory, run the following command:
    ```bash
-   docker run --rm -v "$PWD:$PWD" -w "$PWD" --user "$(id -u):$(id -g)" ibombit/lighthouse-puppeteer-chrome:13.6.0-alpine npx mocha --timeout 10000 ./test/huge.test.steps.js --browsertype=desktop --headless=true --url="https://demoqa.com/" --configFile=customConfig.json
+   docker run --rm -v "$PWD:$PWD" -w "$PWD" --user "$(id -u):$(id -g)" ibombit/lighthouse-puppeteer-chrome:13.9.1-alpine npx mocha --timeout 10000 ./test/huge.test.steps.js --browsertype=desktop --headless=true --url="https://demoqa.com/" --configFile=customConfig.json
    ```
 
 ---
