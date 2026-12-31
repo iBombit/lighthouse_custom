@@ -211,7 +211,7 @@ export function isRevalidation(record: RequestRecord): boolean {
 }
 
 function isUncompressedText(record: RequestRecord): boolean {
-    return record.transferSize > 10 * 1024 && /^text\/|javascript|json|xml/.test(record.mimeType) && record.resourceSize > 0 &&
+    return record.transferSize > 10 * 1024 && /^(?:text\/|application\/(?:.*\+)?(?:x-)?(?:javascript|json|xml)|image\/svg\+xml)/.test(record.mimeType) && record.resourceSize > 0 &&
         record.transferSize >= record.resourceSize && !record.responseHeaders.some(h => h.name.toLowerCase() === 'content-encoding');
 }
 
