@@ -64,6 +64,11 @@ export async function afterHook(this: HookContext): Promise<void> {
         }
         await browser.snapshot({ name: 'Capturing last state of the test' });
         await new CreateReport().createReports(browser.flow);
+    } catch (error) {
+        logger.debug("[ERROR] afterHook " + error);
+    }
+    // Also when the report failed: the Mocha process never exits while the browser is open.
+    try {
         await browser.closeBrowser();
     } catch (error) {
         logger.debug("[ERROR] afterHook " + error);

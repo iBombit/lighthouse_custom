@@ -103,6 +103,17 @@ npm pack                                               # in this repo -> lh-pptr
 npm install ../path/to/lh-pptr-framework-<version>.tgz # in the test project
 ```
 
+## 2.0.2
+
+- **Fixed** navigations after a browser restart (`pages` passed to `navigation()` / `navigationValidate()`). Since 13.5
+  Lighthouse aborts a flow when its page closes, so from the restart on `navigationValidate()` steps were silently missing
+  from the report, `navigation()` failed, and the next timespan got `TRACING_ALREADY_STARTED`. The flow now gets a new
+  abort signal, tied to the new page.
+- **Fixed** runs that never ended when the report couldn't be created (e.g. because the page hung): the browser stayed
+  open, which keeps the Mocha process running. `afterHook` now always closes it.
+- A browser restart no longer runs `kill -9` on every process matching `chrome` (Linux / macOS), which could hit your own
+  browser or a parallel run. Puppeteer already waits until its Chrome has exited, and kills it if it doesn't.
+
 ## 2.0.1
 
 - Lighthouse 13.6 compatibility: Lighthouse 13.6 no longer exposes per-frame visual progress, so on 13.6
