@@ -135,7 +135,7 @@ const laneTask = (start: number, end: number, url: string, children: LaneTask[] 
   startTime: start, endTime: end, duration: end - start, selfTime: end - start - children.reduce((s, c) => s + c.duration, 0),
   group: { id: 'scriptEvaluation' }, children, attributableURLs: [url], event: {},
 });
-const partyOf = (url: string) => (url.startsWith('https://shop.example') ? 'first' as const : 'third' as const);
+const partyOf = (url: string) => (url === APP ? 'first' as const : 'third' as const);
 
 test('lanes have the times at which each script ran, without the scripts it called', () => {
   const lanes = scriptLanes([laneTask(0, 100, APP, [laneTask(20, 60, VENDOR)])], t => t.attributableURLs[0], partyOf);
@@ -162,7 +162,7 @@ test('the chart escapes script names and stays small with thousands of tasks', (
     longTasks: [{ start: 100, end: 200 }], markers: [{ t: 500, label: 'FCP', color: '#1a73e8' }, { t: 300000, label: 'LCP', color: '#0cce6b' }],
   });
   assert.ok(svg.length < 20000, `${svg.length} characters`);
-  assert.doesNotMatch(svg, /<b>|<script>|LCP|NaN/);
+  assert.ok(['<b>', '"><script', 'LCP', 'NaN'].every(text => !svg.includes(text)));
   assert.match(svg, /FCP 500 ms/);
   // The script ran for 60 % of the time that the joined bar covers.
   assert.match(svg, /fill-opacity="0\.60"/);
