@@ -1,0 +1,149 @@
+# Looks for a new release of GoogleChrome/lighthouse once a week and opens the same pull request as by hand,
+# "lh <version>". Merging it publishes the image and the GitHub release (docker_image.yml).
+#
+# With the RELEASE_TOKEN secret the pull request is merged automatically once its checks have passed. Without it
+# somebody has to approve the checks and merge: GitHub holds back the checks of a pull request that a workflow opened
+# with its own token, and a merge with that token doesn't start docker_image.yml.
+name: Lighthouse release
+
+on:
+  schedule:
+    - cron: '47 5 * * 1' # weekly, on Monday
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lighthouse-release
+  cancel-in-progress: false
+
+jobs:
+  pull-request:
+    name: Open the pull request
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the branch
+      pull-requests: write # open the pull request
+    env:
+      AUTOMATIC: ${{ secrets.RELEASE_TOKEN != '' }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Look for a new version
+        id: lighthouse
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          current="$(jq -r .version package.json)"
+          # Not releases/latest: that repository also has releases like "lantern-test-data".
+          latest="$(gh api repos/GoogleChrome/lighthouse/releases \
+            --jq '.[] | select(.draft or .prerelease | not) | .tag_name' |
+            grep -xE 'v[0-9]+\.[0-9]+\.[0-9]+' | tr -d v | sort -V | tail -n 1)"
+          branch="feature/lh_v$latest"
+          # A closed pull request counts too: this version isn't wanted.
+          existing="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --state all --json url,isCrossRepository \
+            --jq 'map(select(.isCrossRepository | not))[0].url // ""')"
+          if [ "$(printf '%s\n' "$current" "$latest" | sort -V | tail -n 1)" = "$current" ]; then
+            result="nothing to do, \`main\` has $current"
+          elif [ -n "$existing" ]; then
+            result="nothing to do, it already has a pull request: $existing"
+          else
+            result="new, \`main\` has $current"
+            printf '%s\n' "current=$current" "version=$latest" "branch=$branch" >> "$GITHUB_OUTPUT"
+          fi
+          echo "Newest Lighthouse release: **$latest** ($result)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Update Lighthouse
+        id: update
+        if: steps.lighthouse.outputs.version
+        env:
+          CURRENT: ${{ steps.lighthouse.outputs.current }}
+          VERSION: ${{ steps.lighthouse.outputs.version }}
+        run: |
+          set -euo pipefail
+          # Puppeteer: the newest version in the range that this Lighthouse uses, unless main is already ahead of it.
+          needed="$(npm view "lighthouse@$VERSION" dependencies.puppeteer-core)"
+          puppeteer="$(printf '%s\n' "$needed" "$(jq -r .dependencies.puppeteer package.json)" | sort -V | tail -n 1)"
+          npm pkg set "version=$VERSION"
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund "lighthouse@$VERSION" "puppeteer@$puppeteer"
+          # Stop if lh-pptr-framework doesn't support this Lighthouse (peer dependency). npm install only warns about it.
+          if ! npm ls lighthouse --package-lock-only; then
+            echo "::error::lh-pptr-framework doesn't support Lighthouse $VERSION yet. It needs a framework release first."
+            exit 1
+          fi
+          mkdir -p "docker/v$VERSION"
+          cp Dockerfile package.json package-lock.json "docker/v$VERSION/"
+          sed -i "s/:$CURRENT-alpine/:$VERSION-alpine/g" README.md
+          echo "puppeteer=$(jq -r .dependencies.puppeteer package.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Open the pull request
+        id: pr
+        if: steps.lighthouse.outputs.version
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
+          CURRENT: ${{ steps.lighthouse.outputs.current }}
+          VERSION: ${{ steps.lighthouse.outputs.version }}
+          BRANCH: ${{ steps.lighthouse.outputs.branch }}
+          PUPPETEER: ${{ steps.update.outputs.puppeteer }}
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch --create "$BRANCH"
+          git add package.json package-lock.json README.md "docker/v$VERSION"
+          git commit --message "lh $VERSION" --message "- lighthouse $VERSION and puppeteer ${PUPPETEER#^}.
+          - docker/v$VERSION with the Dockerfile and package files of this version.
+          - README: $VERSION-alpine image."
+
+          cat > "$RUNNER_TEMP/body.md" <<EOF
+          ## Summary
+
+          Lighthouse **$VERSION** for the test project ([release notes](https://github.com/GoogleChrome/lighthouse/releases/tag/v$VERSION)). Merging publishes the \`ibombit/lighthouse-puppeteer-chrome:$VERSION-alpine\` image and creates the **$VERSION** release.
+
+          ## Changes
+          - \`package.json\`: version $VERSION, \`lighthouse\` ^$VERSION and \`puppeteer\` $PUPPETEER. \`package-lock.json\` is updated to match.
+          - \`docker/v$VERSION/\`: \`Dockerfile\`, \`package.json\` and \`package-lock.json\` of this version, as for previous versions.
+          - README: the $VERSION-alpine image in the Docker commands.
+
+          ## Testing
+          - \`UI tests\` runs the suites in the image of this branch.
+          - The reports aren't compared with those of $CURRENT. New audits with a \`numericValue\` would add metrics in Datadog and InfluxDB.
+
+          Opened by [this workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID).
+          EOF
+
+          gh auth setup-git
+          git push origin "$BRANCH"
+          # Without its pull request the branch would only block the next run.
+          url="$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" --title "lh $VERSION" \
+            --body-file "$RUNNER_TEMP/body.md")" || { git push origin --delete "$BRANCH"; exit 1; }
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Opened $url" >> "$GITHUB_STEP_SUMMARY"
+
+      # Without required checks `gh pr merge --auto` merges at once, before the tests have run.
+      - name: Make sure that checks are required
+        if: steps.pr.outputs.url && env.AUTOMATIC == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          required="$(gh api "repos/$GITHUB_REPOSITORY/rules/branches/main" \
+            --jq '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] | join(", ")')"
+          if [ -z "$required" ]; then
+            echo "::error::No ruleset requires checks on main, so nothing would be tested before the merge."
+            exit 1
+          fi
+          echo "Required checks: $required"
+
+      - name: Enable auto-merge
+        if: steps.pr.outputs.url && env.AUTOMATIC == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          PR_URL: ${{ steps.pr.outputs.url }}
+        run: gh pr merge --auto --merge "$PR_URL"

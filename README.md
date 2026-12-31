@@ -162,6 +162,7 @@ Common browser arguments include:
 | `github_packages.yml` | after the two image workflows; manually (tags as input) | Copies the images just pushed to Docker Hub to GitHub Packages, unchanged (same digest). The current version also gets the tag `latest` there |
 | `codeql.yml` | pull requests, pushes to `main`, weekly | CodeQL security analysis of the code and of the workflows |
 | `dependabot_auto_merge.yml` | Dependabot's pull requests to `main` | Lets GitHub merge them once the required checks have passed; failing ones stay open |
+| `lighthouse_release.yml` | Mondays; manually | Looks for a new [Lighthouse release](https://github.com/GoogleChrome/lighthouse/releases) and opens the pull request for it: `package*.json`, `docker/v<version>/` and the image tag in this README. Once that is merged, `docker_image.yml` publishes the image and the GitHub release |
 
 Dependabot (`.github/dependabot.yml`) keeps the pinned actions of `main` and `framework`, the base images and the
 framework's dev dependencies up to date. Actions are pinned to commit SHAs, and every job runs with a read-only
@@ -169,3 +170,8 @@ token unless it needs more.
 
 Updates are proposed a week after their release and merged automatically once their checks have passed. This needs
 "Allow auto-merge" in the repository settings and rulesets that require the checks on `main` and `framework`.
+
+The pull requests for new Lighthouse versions are merged automatically too if there is a `RELEASE_TOKEN` secret: a
+[fine-grained token](https://github.com/settings/personal-access-tokens/new) for this repository with read and write
+access to "Contents" and "Pull requests". Without it, select "Approve workflows to run" in the pull request and merge it
+once the checks have passed. GitHub starts no other workflows for what a workflow does with its own token.
