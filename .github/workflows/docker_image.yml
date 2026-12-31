@@ -42,7 +42,8 @@ jobs:
     outputs:
       published: ${{ steps.publish.outcome == 'success' }}
       version: ${{ steps.version.outputs.version }}
-      ref: ${{ steps.version.outputs.ref }}
+      # Only the tag: GitHub drops outputs that contain a secret, and the image name contains DOCKER_USER.
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -63,7 +64,6 @@ jobs:
             exit 1
           fi
           echo "tag=$lh-alpine" >> "$GITHUB_OUTPUT"
-          echo "ref=$IMAGE:$lh-alpine" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
@@ -169,7 +169,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.image.outputs.version }}
-          IMAGE_REF: ${{ needs.image.outputs.ref }}
+          IMAGE_REF: ${{ env.IMAGE }}:${{ needs.image.outputs.tag }}
         run: |
           if gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             echo "Release $VERSION already exists"
