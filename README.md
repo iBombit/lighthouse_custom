@@ -50,7 +50,8 @@ section (click its gauge at the top of the step) with, from top to bottom:
      and FCP/LCP/TTI markers; TBT contribution per script (1st / 3rd party); long tasks and the scripts in them. Adds up to
      Lighthouse's TBT.
    - *Main-thread activity* — CPU activity by category over time, Summary and Bottom-Up by script, like the DevTools Performance panel.
-   - *JavaScript hot spots in long tasks* — Bottom-Up by function (with `--jsProfiling=true`).
+   - *JavaScript hot spots in long tasks* — Bottom-Up by function (with `--jsProfiling=true`): the slowest functions with
+     their original name and file (if the page has source maps), who calls them, and the browser functions they wait for.
 4. **Network & server** — the request waterfall (DevTools timing phases per request, render-blocking requests and the
    LCP resource flagged, main-thread lane) with the slowest requests split into server time and download, API / XHR
    calls with server time, repeated and failing calls, server latency per origin.
@@ -103,6 +104,20 @@ To try a local build in the test project without publishing:
 npm pack                                               # in this repo -> lh-pptr-framework-<version>.tgz
 npm install ../path/to/lh-pptr-framework-<version>.tgz # in the test project
 ```
+
+## 2.1.0
+
+JavaScript hot spots (`--jsProfiling=true`) that developers can act on:
+
+- **Fixed** missing or wrong hot spots on pages with frames of other sites (ads, videos, payment forms). Such frames run in
+  their own processes, every process numbers its CPU profiles from `0x1`, and Lighthouse tells them apart by that id only. So
+  the page's samples were replaced by those of a frame ("No JavaScript samples") or mixed with them.
+- Minified functions are shown with their original name and file if the page has source maps: `hashPasswords`
+  (`src/crypto.ts:2`) instead of `t` (`bundle.min.js:1:17`). The issues for developers use them too.
+- Time in browser functions (`appendChild`, ...) counts for the function that called them, and functions show which of
+  your own functions called them.
+- Puppeteer's and Lighthouse's own code is left out, and so is the long tail of functions with a few milliseconds.
+- A parameter with a single dash (`-jsProfiling=true`) is reported. It used to be ignored silently.
 
 ## 2.0.2
 

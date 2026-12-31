@@ -121,7 +121,7 @@ CLI argument parser and browser singleton manager. Parameter names are case-inse
 ## settings/audits/
 
 15 custom Lighthouse audits registered in the config, plus `network-audit` (deprecated alias, see below),
-`metrics-to-audits` and the helper modules `main-thread-analysis`, `cpu-profile-analysis`, `deep-dive-context` and `network-timing`. Audits extend `Audit` from `lighthouse` and use v13 artifact access patterns
+`metrics-to-audits` and the helper modules `main-thread-analysis`, `cpu-profile-analysis`, `original-source`, `deep-dive-context` and `network-timing`. Audits extend `Audit` from `lighthouse` and use v13 artifact access patterns
 (`artifacts.Trace`, `artifacts.DevtoolsLog`).
 
 ### Network Audits
@@ -146,7 +146,7 @@ DevTools-Performance-panel-style analysis built on Lighthouse's own computed art
 |-------|----|---------------|
 | `tbt-breakdown.ts` | `tbt-breakdown` | Where TBT comes from: main-thread lane with long tasks (blocking part hatched), the TBT window and FCP/LCP/DCL/Load/TTI markers; TBT contribution per script (1st / 3rd party); long tasks with the scripts that ran in them; activity inside long tasks. Scored with Lighthouse's TBT curve |
 | `main-thread-timeline.ts` | `main-thread-timeline` | CPU activity by category over time (like the DevTools CPU track), task lane, Summary (time per activity) and Bottom-Up by script |
-| `js-hotspots.ts` | `js-hotspots` | Bottom-Up by function: JavaScript functions with the most self time inside long tasks, from V8 samples. Needs `--jsProfiling=true` (not applicable otherwise) |
+| `js-hotspots.ts` | `js-hotspots` | Bottom-Up by function: JavaScript functions with the most self time inside long tasks, from V8 samples, with their original name and file (source maps), callers and browser calls. Needs `--jsProfiling=true` (not applicable otherwise) |
 
 ### Performance & Diagnostics
 
@@ -182,7 +182,8 @@ DevTools-Performance-panel-style analysis built on Lighthouse's own computed art
 ## Shared modules
 
 - **`audits/main-thread-analysis.ts`** — pure analysis of task trees: self-time intervals, CPU activity bins, TBT attribution per script, long-task summaries.
-- **`audits/cpu-profile-analysis.ts`** — self / total time per function from the V8 CPU profile.
+- **`audits/cpu-profile-analysis.ts`** — self / total time per function from the V8 CPU profile of the page's main thread, with callers and browser calls.
+- **`audits/original-source.ts`** — original name and file of a minified function, from the page's source maps.
 - **`audits/deep-dive-context.ts`** — loads tasks with TBT impact, the TBT window, markers and 1st/3rd-party attribution for the deep-dive audits.
 - **`audits/network-timing.ts`** — per-request DevTools timing phases from Chrome's resource timing, render-blocking requests and the LCP request (from Lighthouse's trace engine), cache source and a short "where the time went" hint.
 

@@ -69,6 +69,8 @@ args.forEach(arg => {
             case 'jsprofiling': jsProfiling = value === 'true'; break;
             default: console.warn(`Unknown parameter specified: ${key}`);
         }
+    } else if (/^-[a-z]{2,}=/i.test(arg)) {
+        console.warn(`Ignored ${arg}: parameters start with two dashes, like -${arg}`);
     }
 });
 
