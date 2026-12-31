@@ -60,10 +60,13 @@ jobs:
           if [ -z "$TEST_PATH" ]; then
             echo "::warning::TEST_PATH is not set (repository variable or secret), so mocha runs its default spec."
           fi
+          # customConfig.json holds desktop values, which would override the mobile device profiles.
+          config=customConfig.json
+          if [ "$BROWSER_TYPE" != "desktop" ]; then config=customConfig.mobile.json; fi
           # TEST_PATH may list several space-separated specs, hence unquoted.
           # shellcheck disable=SC2086
           docker run --rm -v "$PWD:$PWD" -w "$PWD" lightprobe-tests:ci \
-            npx mocha $TEST_PATH --browsertype="$BROWSER_TYPE" --headless=true --url="$START_URL" --configFile=customConfig.json
+            npx mocha $TEST_PATH --browsertype="$BROWSER_TYPE" --headless=true --url="$START_URL" --configFile="$config"
 
       - name: Summary
         if: always()
