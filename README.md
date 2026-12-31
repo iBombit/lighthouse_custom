@@ -90,6 +90,7 @@ not committed. `package-lock.json` is committed so that CI installs exactly the 
 |----------|---------|--------------|
 | `framework_ci.yml` | pull requests to `framework`, and before every release | Build, type-check and unit tests on Node 22 / 24 / 26 (Linux) and Node 24 (Windows); package-contents check and a smoke test of the packed tarball in a fresh project; dependency review of the PR |
 | `codeql.yml` | pull requests and pushes to `framework` | CodeQL security analysis of the TypeScript sources and of the workflows |
+| `dependabot_auto_merge.yml` | Dependabot's pull requests to `framework` | Lets GitHub merge them once the required checks have passed; failing ones stay open. This publishes nothing, because the version stays the same |
 | `publish_npm_package.yml` | pushes to `framework`; manually (dry run by default) | Runs CI, then publishes the `version` from `package.json` with npm trusted publishing (OIDC, no npm token) and provenance, then creates the `lh-pptr-framework@<version>` tag and GitHub release. A version that is already on npm is skipped |
 
 To release, bump `version` in `package.json` in the pull request; merging it publishes. Pre-release versions

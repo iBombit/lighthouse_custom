@@ -131,3 +131,20 @@ jobs:
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: high
+
+  # The one check that the ruleset of this branch requires, so it doesn't have to follow the Node versions above.
+  passed:
+    name: Framework CI passed
+    if: always()
+    needs: [test, package, dependency-review]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the results
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for result in $RESULTS; do
+            case "$result" in success|skipped) ;; *) exit 1 ;; esac # the dependency review only runs on pull requests
+          done
