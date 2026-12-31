@@ -19,6 +19,7 @@ export interface HookContext {
 }
 
 let browser: LighthouseBrowser;
+let finished = false;
 
 /** `before`: launches the shared browser and starts the Lighthouse flow. */
 export async function beforeHook(): Promise<void> {
@@ -54,9 +55,18 @@ export async function afterEachHook(this: HookContext): Promise<void> {
     }
 };
 
-/** `after`: closes any open timespan, takes a final snapshot, writes/sends reports and closes the browser. */
+/**
+ * `after`: closes any open timespan, takes a final snapshot, writes/sends reports and closes the browser.
+ * Throws, which fails the run, if the report couldn't be created.
+ */
 export async function afterHook(this: HookContext): Promise<void> {
+    // Every spec file registers this hook, so it runs once per file, but there is only one browser and one report.
+    // Without a browser there is nothing to report: `beforeHook` has already failed the run.
+    if (finished || !browser) return;
+    finished = true;
+
     this.timeout(300000); // consider increasing this time if it can't create reports within the limit
+    let reportError: Error | undefined;
     try {
         if (browser.flow.currentTimespan) {   // happens if waiting inside actions exceeds "testTime" timeout
             await browser.flow.endTimespan(); // stopping the active timespan if not stopped by timeout
@@ -66,6 +76,7 @@ export async function afterHook(this: HookContext): Promise<void> {
         await new CreateReport().createReports(browser.flow);
     } catch (error) {
         logger.debug("[ERROR] afterHook " + error);
+        reportError = new Error(`The report couldn't be created: ${error}`, { cause: error });
     }
     // Also when the report failed: the Mocha process never exits while the browser is open.
     try {
@@ -73,4 +84,5 @@ export async function afterHook(this: HookContext): Promise<void> {
     } catch (error) {
         logger.debug("[ERROR] afterHook " + error);
     }
+    if (reportError) throw reportError;
 };

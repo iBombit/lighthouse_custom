@@ -111,6 +111,8 @@ npm install ../path/to/lh-pptr-framework-<version>.tgz # in the test project
   abort signal, tied to the new page.
 - **Fixed** runs that never ended when the report couldn't be created (e.g. because the page hung): the browser stayed
   open, which keeps the Mocha process running. `afterHook` now always closes it.
+- **Fixed** runs that stayed green without a report: an error while creating it was only logged. `afterHook` now fails the
+  run. Problems with the CSV file or with sending metrics are still only logged, because the report itself exists.
 - A browser restart no longer runs `kill -9` on every process matching `chrome` (Linux / macOS), which could hit your own
   browser or a parallel run. Puppeteer already waits until its Chrome has exited, and kills it if it doesn't.
 

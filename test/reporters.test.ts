@@ -129,3 +129,17 @@ test('CreateReport writes the HTML (with the chart scripts and links panel), JSO
   assert.match(saved.replace(/\\/g, '/'), /^reports\/errors\/my_failed_step_\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.html$/);
   assert.equal(fs.readFileSync(saved, 'utf8'), '<p>failed</p>');
 });
+
+test('createReports() rejects without a report, but not when only a reporter fails', async () => {
+  const flow = { createFlowResult: async () => flowResult } as never;
+  const report = new CreateReport();
+  report.reporters = [{ condition: () => true, action: async () => { throw new Error('EBUSY: CSV file is open'); }, errorMessage: '' }];
+  fs.rmSync('reports', { recursive: true, force: true });
+  await report.createReports(flow);
+  assert.ok(fs.existsSync('reports/user-flow.report.html') && fs.existsSync('reports/user-flow.report.json'));
+
+  fs.rmSync('reports', { recursive: true, force: true });
+  fs.writeFileSync('reports', 'a file where the directory should be');
+  await assert.rejects(report.createReports(flow), { code: 'EEXIST' });
+  fs.rmSync('reports');
+});
