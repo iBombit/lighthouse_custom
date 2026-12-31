@@ -126,6 +126,8 @@ Common browser arguments include:
 
 ## Running with Docker
 
+The images are on Docker Hub (`ibombit/lighthouse-puppeteer-chrome`) and, identical, on GitHub Packages (`ghcr.io/ibombit/lighthouse-puppeteer-chrome`). Pulls from GitHub Packages don't count against Docker Hub's limits, which helps in CI. The tags are `<lighthouse version>-alpine`; `latest` is the current version.
+
 ### From Root User:
 
 1. Clone the repository:
@@ -157,9 +159,9 @@ Common browser arguments include:
 | Workflow | Runs on | What it does |
 |----------|---------|--------------|
 | `test_ui.yml` | pull requests to `main`; manually (spec, start URL and device profile as inputs) | Builds the test image from the pull request's `Dockerfile` and runs the mocha suites in it. The specs come from the `TEST_PATH` repository variable or secret; without it, `test/huge.test.steps.js` runs. Reports are uploaded as the `test-reports` artifact and the issues for developers are shown in the run summary |
-| `docker_image.yml` | pull requests and pushes to `main` that change the `Dockerfile` or `package*.json`; manually | Builds and smoke-tests `ibombit/lighthouse-puppeteer-chrome:<lighthouse version>-alpine`. Only pushes to `main` publish it to Docker Hub (with provenance and SBOM), never over an existing tag, and then create the GitHub release `<package.json version>` |
-| `docker_image_manual.yml` | manually | Rebuilds the images of the `docker/<version>` directories matching the input, optionally pushing them (overwrites tags) |
-| `github_packages.yml` | after the two image workflows; manually (tags as input) | Copies the images just pushed to Docker Hub to GitHub Packages, unchanged (same digest). The current version also gets the tag `latest` there |
+| `docker_image.yml` | pull requests and pushes to `main` that change the `Dockerfile` or `package*.json`; manually | Builds and smoke-tests `ibombit/lighthouse-puppeteer-chrome:<lighthouse version>-alpine`. Only pushes to `main` publish it to Docker Hub (with provenance and SBOM), never over an existing tag, point `latest` to it, and then create the GitHub release `<package.json version>` |
+| `docker_image_manual.yml` | manually | Rebuilds the images of the `docker/<version>` directories matching the input, optionally pushing them (overwrites tags, for the current version also `latest`) |
+| `github_packages.yml` | after the two image workflows; manually (tags as input) | Copies the images just pushed to Docker Hub to GitHub Packages, unchanged (same digest), including `latest` |
 | `codeql.yml` | pull requests, pushes to `main`, weekly | CodeQL security analysis of the code and of the workflows |
 | `dependabot_auto_merge.yml` | Dependabot's pull requests to `main` | Lets GitHub merge them once the required checks have passed; failing ones stay open |
 | `lighthouse_release.yml` | Mondays; manually | Looks for a new [Lighthouse release](https://github.com/GoogleChrome/lighthouse/releases) and opens the pull request for it: `package*.json`, `docker/v<version>/` and the image tag in this README. Once that is merged, `docker_image.yml` publishes the image and the GitHub release |

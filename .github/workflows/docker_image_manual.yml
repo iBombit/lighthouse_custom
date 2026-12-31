@@ -59,16 +59,20 @@ jobs:
           if [ "$PUSH" = "true" ]; then
             output=(--push --provenance=mode=max --sbom=true)
           fi
+          current="$(jq -r '.dependencies.lighthouse' package.json | sed 's/^[~^]//')-alpine"
           built=0
           while IFS= read -r dir; do
             [ "$dir" = "." ] && continue # the root Dockerfile is built by docker_image.yml
             [[ -f "$dir/package.json" && "$dir" == *"$VERSION"* ]] || continue
             tag="$(basename "$dir" | sed 's/^v//')-alpine"
-            echo "::group::$dir -> $IMAGE:$tag"
+            tags=(--tag "$IMAGE:$tag")
+            # "latest" is the current version, so it has to follow when that one is rebuilt.
+            if [ "$tag" = "$current" ] && [ "$GITHUB_REF" = "refs/heads/main" ]; then tags+=(--tag "$IMAGE:latest"); fi
+            echo "::group::$dir -> ${tags[*]}"
             docker buildx build "${output[@]}" \
               --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
               --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-              --tag "$IMAGE:$tag" "$dir"
+              "${tags[@]}" "$dir"
             echo "::endgroup::"
             if [ "$PUSH" = "true" ]; then state="pushed"; else state="built only"; fi
             echo "- \`$IMAGE:$tag\` from \`$dir\` ($state)" >> "$GITHUB_STEP_SUMMARY"
