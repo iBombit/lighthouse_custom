@@ -1,0 +1,40 @@
+# Merges Dependabot's pull requests as soon as their required checks have passed. Failing ones stay open.
+# Needs "Allow auto-merge" in the repository settings and a ruleset that requires the checks on the target branch.
+# Every branch that Dependabot updates (main, framework) has its own copy of this file.
+name: Dependabot auto-merge
+
+on:
+  pull_request:
+    branches: [framework]
+
+permissions: {}
+
+jobs:
+  auto-merge:
+    name: Enable auto-merge
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # merge the pull request
+      pull-requests: write # enable auto-merge
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # Without required checks `gh pr merge --auto` merges at once, before the tests have run.
+      - name: Make sure that checks are required
+        env:
+          BASE: ${{ github.event.pull_request.base.ref }}
+        run: |
+          required="$(gh api "repos/$GITHUB_REPOSITORY/rules/branches/$BASE" \
+            --jq '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] | join(", ")')"
+          if [ -z "$required" ]; then
+            echo "::error::No ruleset requires checks on $BASE, so nothing would be tested before the merge."
+            exit 1
+          fi
+          echo "Required checks: $required"
+
+      - name: Enable auto-merge
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge --auto --merge "$PR_URL"
