@@ -103,6 +103,8 @@ export default class CreateReport {
    * Audits the flow once, adds the deep-dive audits ("Issues for frontend developers", "Web Vitals at a
    * glance") to the Custom Metrics category, writes the HTML + JSON reports and the issue files to
    * `./reports/` (plus DevTools traces with `--saveTraces=true`), then sends metrics to every configured reporter.
+   *
+   * Rejects if the report couldn't be written. A reporter that fails is only logged.
    */
   async createReports(flow: UserFlow): Promise<void> {
     await fs.mkdir(reportsDirectory, { recursive: true });
@@ -152,7 +154,11 @@ export default class CreateReport {
     logger.debug(`[REPORT] JSON path: ${reportPathJson}`);
     if (issueFiles) logger.debug(`[REPORT] Issues for developers (${issues.length}): ${path.join(reportsDirectory, issueFiles.markdown)}`);
 
-    await this.sendReports(flowResult);
+    try {
+      await this.sendReports(flowResult);
+    } catch (error) {
+      logger.error(`[REPORT] Could not send the metrics: ${(error as Error).message}`);
+    }
   }
 
   async sendReports(flowResult: LH.FlowResult): Promise<void> {

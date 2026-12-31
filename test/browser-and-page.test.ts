@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import { chdirToTemp, runIsolated } from './helpers.ts';
 
 chdirToTemp();
@@ -42,6 +43,38 @@ test('navigation errors are wrapped', async () => {
   const { browser } = fakeBrowser();
   (browser.flow as unknown as Record<string, unknown>).navigate = async () => { throw new Error('nav failed'); };
   await assert.rejects(browser.navigation('x', 'https://x'), (e: Error) => e.message === 'Error: nav failed');
+});
+
+test('restartBrowser(): the same Lighthouse flow goes on with the new page', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const fakePage = () => {
+    const page = Object.assign(new EventEmitter(), { close: async () => { page.emit('close'); } }); // like Puppeteer's
+    return page;
+  };
+  const [first, second] = [fakePage(), fakePage()];
+  const launches = [first, second];
+  const browser = new LighthouseBrowser('desktop', true, 'C:/chrome.exe');
+  browser.init = async () => {
+    const page = launches.shift();
+    browser.browser = { newPage: async () => page, close: async () => {} } as never;
+  };
+  await browser.init();
+  await browser.start(); // a real Lighthouse flow
+  const { flow } = browser;
+
+  const bound: unknown[] = [];
+  const restarted = browser.restartBrowser([{ init: page => bound.push(page) }]);
+  while (!bound.length) await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(10000); // skip the wait at the end of the restart
+  await restarted;
+
+  assert.equal(browser.flow, flow, 'the steps go into the same report');
+  assert.equal(flow._page, second);
+  assert.deepEqual(bound, [second]);
+  // Lighthouse >= 13.5 aborts a flow when its page closes, and an aborted flow measures no more navigations.
+  assert.equal(flow._controller.signal.aborted, false);
+  second.emit('close');
+  assert.equal(flow._controller.signal.aborted, true, 'closing the new page aborts the flow, as with the first page');
 });
 
 test('init() rejects unknown browser types (untyped callers)', async () => {

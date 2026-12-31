@@ -80,7 +80,7 @@ Mocha lifecycle hooks that wire up the browser and reporting.
 | `beforeHook` | Launches the browser via `setupBrowser()` |
 | `beforeEachHook` | Applies `--testTime` and skips the test if the previous step failed or timed out |
 | `afterEachHook` | Logs test completion; saves the page HTML to `./reports/errors/` when a test failed |
-| `afterHook` | Takes a final snapshot, generates reports, sends metrics, closes the browser |
+| `afterHook` | Takes a final snapshot, generates reports, sends metrics; always closes the browser, even if one of these fails. Fails the run if the report couldn't be created |
 
 `HookContext` describes the part of Mocha's hook context the hooks use (Mocha's `Context` is assignable to it).
 

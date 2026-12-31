@@ -20,9 +20,9 @@ Orchestrates the Puppeteer browser instance and Lighthouse user flows.
 |--------|---------|
 | `init()` | Launches Puppeteer with the correct device profile (desktop / mobile variants) |
 | `start()` | Opens a new page and starts (or updates) the Lighthouse flow |
-| `restartBrowser(pages)` | Kills & relaunches the browser — used for long tests (>20 steps) to avoid OOM |
+| `restartBrowser(pages)` | Closes & relaunches the browser — used for long tests (>20 steps) to avoid OOM |
 | `startNewLighthouseFlow()` | Creates a new `startFlow()` with the device-specific Lighthouse config |
-| `updateLighthouseFlow()` | Points the existing flow at the new page after restart |
+| `updateLighthouseFlow()` | Points the existing flow at the new page after restart, with a new abort signal (Lighthouse aborts a flow when its page closes) |
 | `getNewPageWhenLoaded()` | Resolves when a newly opened tab finishes loading |
 | `navigation(name, link, pages)` | Warm navigation — keeps storage, measures with Lighthouse |
 | `customNavigation(stepName, actions, pages)` | Wraps arbitrary actions between `startNavigation` / `endNavigation` |

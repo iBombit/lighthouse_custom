@@ -13,7 +13,7 @@ Main reporting orchestrator.
 | Method | Purpose |
 |--------|---------|
 | `constructor()` | Registers all reporter plugins with their enable-conditions |
-| `createReports(flow)` | Audits the flow once, adds the deep-dive audits, writes the HTML + JSON reports and the issue files to `./reports/` (and traces with `--saveTraces=true`), then calls `sendReports()` |
+| `createReports(flow)` | Audits the flow once, adds the deep-dive audits, writes the HTML + JSON reports and the issue files to `./reports/` (and traces with `--saveTraces=true`), then calls `sendReports()`. Rejects if the report couldn't be written; a reporter that fails is only logged |
 | `sendReports(flowResult)` | Iterates registered reporters — sends to each one whose CLI params are provided |
 
 **`saveHTMLSource(page, stepName)`** — standalone helper that dumps the current page HTML into `./reports/errors/` with a timestamped filename (used on test failures).

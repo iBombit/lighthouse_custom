@@ -5,7 +5,6 @@ import { Browser } from '../settings/browser.js';
 import { startFlow } from 'lighthouse/core/index.js';
 import type { UserFlow } from 'lighthouse/core/user-flow.js';
 import type * as LH from 'lighthouse/types/lh.js';
-import { exec } from 'child_process';
 import { getLighthouseConfigByBrowserType, getOnlyCategories, getOnlyCategoriesForMode } from '../settings/configLoader.js';
 import type { BrowserType } from '../settings/constants.js';
 import type { ReinitializablePage, StepActions, TrackedPage } from './types.js';
@@ -73,19 +72,13 @@ class LighthouseBrowser {
   }
 
   /**
-   * Kills & relaunches the browser (used by long tests to avoid OOM) and
+   * Closes & relaunches the browser (used by long tests to avoid OOM) and
    * re-binds the given page objects to the new Puppeteer page.
    */
   async restartBrowser(pages?: readonly ReinitializablePage[]): Promise<this> {
     logger.debug('KILLING BROWSER');
     await this.page.close();
-    await this.browser.close();
-    try {
-      // ensure that your system/docker has these commands installed
-      exec("kill -9 $(ps -ef | grep chrome | awk '{print $2}')");
-    } catch {
-      logger.debug("BROWSER KILLED (error was from non-existent PID, but we catch it)");
-    }
+    await this.browser.close(); // resolves once this Chrome has exited (Puppeteer kills it if it doesn't exit by itself)
     await this.init();
     await this.start();
     if (typeof pages != "undefined") {
@@ -103,8 +96,18 @@ class LighthouseBrowser {
     logger.debug(`[FLOW] Lighthouse Flow started with config: ${JSON.stringify(config)}`);
   }
 
+  /**
+   * Points the running flow at the page of the restarted browser, so that its steps go into the same report.
+   *
+   * Lighthouse >= 13.5 aborts a flow for good when its page closes. Without a new abort signal every later
+   * navigation would fail or, with `startNavigation()`, silently be missing from the report. The signal is
+   * tied to the new page the same way Lighthouse ties the first one.
+   */
   async updateLighthouseFlow(): Promise<void> {
+    const controller = new AbortController();
     this.flow._page = this.page;
+    this.flow._controller = controller;
+    this.page.on('close', () => controller.abort());
   }
 
   /** Resolves with the next page (tab) opened by the browser once its DOM content is loaded. */
